@@ -25,6 +25,7 @@
 | Cœur léger / light core | Remplissage allégé loin des surfaces, éteint par défaut. *Lighter infill away from surfaces, off by default.* |
 | Purge dans le remplissage / flush into infill | Sans tour de purge, éteint par défaut. *Without a prime tower, off by default.* |
 | Segmentation multicolore / multi-material segmentation | Ne cale plus et ne colorie plus d'îlots au hasard. *No longer stalls nor colours islands at random.* |
+| Global monotonic line | Motif de dessus de Bambu Studio 2.8.4, repris : moins de marques de demi-tour. *Top surface pattern backported from Bambu Studio 2.8.4: fewer turnback marks.* |
 
 Toutes les modifications, un commit chacune, par-dessus le tag officiel.
 *All changes, one commit each, on top of the official tag:*

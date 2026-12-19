@@ -1,8 +1,8 @@
 # Bambu Studio — version patchée Relievo
 
 **Base :** Bambu Studio `v02.07.01.62` (tag officiel de [bambulab/BambuStudio](https://github.com/bambulab/BambuStudio)).
-**Modifications :** Relievo (relievo.fr), de juillet à novembre 2026. Cette branche contient le tag d'origine plus les commits
-Relievo, un par modification ; `git diff v02.07.01.62` les montre en entier (18 fichiers de `src`, environ 400 lignes).
+**Modifications :** Relievo (relievo.fr), de juillet à décembre 2026. Cette branche contient le tag d'origine plus les commits
+Relievo, un par modification ; `git diff v02.07.01.62` les montre en entier (20 fichiers de `src`, environ 480 lignes).
 **Licence :** inchangée, **GNU AGPL v3** (voir `LICENSE`). Ce dépôt **est** la source correspondante du binaire publié dans les
 *Releases*.
 
@@ -23,6 +23,7 @@ n'ont **aucun lien** avec Bambu Lab, qui ne les a ni relues ni approuvées.
 | 8 | `Print.cpp`, `GCode.cpp/.hpp`, `GCode/ToolOrdering.hpp` | **Purge dans le remplissage sans tour de purge** (novembre 2026), **désactivée par défaut**. Avec `RELIEVO_FLUSH_INFILL_NO_TOWER=1` et *Flush into objects' infill* sur l'objet, une partie de la purge part dans le remplissage interne de la couche ; la purge à la goulotte ne descend jamais sous `RELIEVO_FLUSH_MIN_MM3` (45 mm³ par défaut). |
 | 9 | `Geometry/Voronoi.cpp` | **Tranchage qui ne finit jamais** (novembre 2026). La réparation d'un diagramme de Voronoi dégénéré tourne les segments puis arrondit leurs extrémités : deux segments peuvent alors se croiser, et `boost::polygon::construct_voronoi` ne revient plus (vu sur les couches à zones peintes : console bloquée sur un cœur). L'entrée tournée est maintenant vérifiée ; un angle qui la rend invalide est sauté et l'angle suivant essayé. Sur un plateau qui calait 6 fois sur 6 : 16 tranchages sur 18 finissent, résultats identiques. |
 | 10 | `MultiMaterialSegmentation.cpp` | **Zones peintes découpées proprement** (novembre 2026). Les traits peints projetés sur un bord de couche pouvaient se chevaucher ou pointer à rebours ; le bord découpé revenait alors sur lui-même, ce que le calcul de Voronoi ne supporte pas : diagramme dégénéré, îlots entiers d'une couche du dessus coloriés au hasard d'un tranchage à l'autre, et parfois tranchage sans fin. Les morceaux de chaque bord sont maintenant reconstruits dans l'ordre, du début à la fin du bord. Sur un plateau d'essai : entrées invalides 49 → 4, réparations ratées 47 → 2, même filament par couleur d'un tranchage à l'autre. `RELIEVO_MM_NO_MONOTONIC=1` l'éteint (comparaisons). |
+| 11 | `Fill/Fill.cpp`, `Fill/FillBase.cpp`, `Fill/FillRectilinear.cpp/.hpp`, `PrintConfig.cpp/.hpp` | Motif de surface **« Global monotonic line »** (décembre 2026), repris tel quel de Bambu Studio `v02.08.04` (commit `fa1955438`). Mêmes lignes que *Monotonic line*, mais le dessus est rempli colonne par colonne, de gauche à droite, au lieu de zone par zone : moins de marques de demi-tour. Choisi dans *Top surface pattern* ; *Monotonic line* reste le défaut. |
 
 ## Compiler
 
@@ -43,8 +44,8 @@ Zip à décompresser, puis lancer `bambu-studio.exe` (interface) ou `bambu-studi
 # Bambu Studio — Relievo patched build (English)
 
 **Base:** Bambu Studio `v02.07.01.62` (official tag of [bambulab/BambuStudio](https://github.com/bambulab/BambuStudio)).
-**Modified by:** Relievo (relievo.fr), July–November 2026. This branch is the original tag plus the Relievo commits, one per
-change; `git diff v02.07.01.62` shows all of them (18 files under `src`, ~400 lines).
+**Modified by:** Relievo (relievo.fr), July–December 2026. This branch is the original tag plus the Relievo commits, one per
+change; `git diff v02.07.01.62` shows all of them (20 files under `src`, ~480 lines).
 **License:** unchanged, **GNU AGPL v3** (see `LICENSE`). This repository **is** the corresponding source of the binary
 published under *Releases*.
 
@@ -80,6 +81,9 @@ which has neither reviewed nor endorsed them.
    diagram, whole blocks of a top layer coloured at random from one run to the next, sometimes slicing that never ends.
    Each contour segment is now rebuilt in order, from its start to its end. Test plate: invalid inputs 49 -> 4, failed
    repairs 47 -> 2, same filament per colour between runs. `RELIEVO_MM_NO_MONOTONIC=1` turns it off (comparisons).
+11. **"Global monotonic line" surface pattern** (December 2026), backported as is from Bambu Studio `v02.08.04` (commit
+   `fa1955438`). Same lines as *Monotonic line*, but the top surface is filled column by column, left to right, instead of
+   region by region: fewer turnback marks. Selected in *Top surface pattern*; *Monotonic line* stays the default.
 
 Portable binary (Releases): unzip and run `bambu-studio.exe` / `bambu-studio-console.exe`. `resources` is a full copy; the
 Visual C++ 2015-2022 x64 runtime is bundled (Microsoft redistributable DLLs); Windows 10 also needs the WebView2 runtime.
