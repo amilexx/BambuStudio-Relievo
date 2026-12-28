@@ -880,6 +880,59 @@ void PrintObject::slice()
     this->set_done(posSlice);
 }
 
+// Relievo: a color region narrower than a printable line gets no extrusion (or a few isolated dots), which leaves
+// deep pinholes where several colors meet. Hand such slivers over to the neighboring colors, so that every point
+// belongs to a region the nozzle can fill. RELIEVO_MM_SLIVER_MM = width below which a region is a sliver (0 / unset: off).
+static double relievo_sliver_width()
+{
+    static const double w = []() { const char *s = std::getenv("RELIEVO_MM_SLIVER_MM"); return s == nullptr ? 0. : std::clamp(std::atof(s), 0., 1.); }();
+    return w;
+}
+
+static void relievo_absorb_slivers(std::vector<ExPolygons> &regions, const double width)
+{
+    const float r = scaled<float>(0.5 * width), reach = scaled<float>(width + 0.05), eps = scaled<float>(0.005);
+    // Two passes: a sliver surrounded by slivers only finds a printable neighbor once the first ones are absorbed.
+    for (int pass = 0; pass < 2; ++ pass) {
+        std::vector<ExPolygons> body(regions.size()), thin(regions.size());
+        bool any = false;
+        for (size_t i = 0; i < regions.size(); ++ i)
+            if (! regions[i].empty()) {
+                body[i] = opening_ex(regions[i], r);
+                thin[i] = opening_ex(diff_ex(regions[i], body[i]), eps);
+                any |= ! thin[i].empty();
+            }
+        if (! any)
+            return;
+        std::vector<ExPolygons> gained(regions.size());
+        for (size_t i = 0; i < regions.size(); ++ i) {
+            for (size_t j = 0; j < regions.size() && ! thin[i].empty(); ++ j)
+                if (j != i && ! body[j].empty() && get_extents(body[j]).inflated(coord_t(reach)).overlap(get_extents(thin[i]))) {
+                    ExPolygons grab = intersection_ex(offset_ex(body[j], reach), thin[i]);
+                    if (! grab.empty()) {
+                        thin[i] = diff_ex(thin[i], grab);
+                        append(gained[j], std::move(grab));
+                    }
+                }
+            // Whatever has no printable neighbor stays where it was.
+            append(gained[i], std::move(thin[i]));
+        }
+        for (size_t i = 0; i < regions.size(); ++ i)
+            if (! regions[i].empty() || ! gained[i].empty()) {
+                append(body[i], std::move(gained[i]));
+                regions[i] = closing_ex(body[i], 2.f * eps);
+            }
+        // closing_ex() may bridge over a neighbor by a hair: keep the regions disjoint.
+        ExPolygons taken;
+        for (ExPolygons &region : regions)
+            if (! region.empty()) {
+                if (! taken.empty())
+                    region = diff_ex(region, taken);
+                append(taken, region);
+            }
+    }
+}
+
 template<typename ThrowOnCancel>
 static inline void apply_mm_segmentation(PrintObject &print_object, ThrowOnCancel throw_on_cancel)
 {
@@ -995,6 +1048,18 @@ static inline void apply_mm_segmentation(PrintObject &print_object, ThrowOnCance
                             }
                         }
                     }
+                // Relievo: slivers of color too narrow to print go to their neighbors.
+                if (const double width = relievo_sliver_width(); width > 0.) {
+                    std::vector<ExPolygons> regions(by_region.size());
+                    for (size_t region_id = 0; region_id < by_region.size(); ++ region_id) {
+                        ByRegion &src = by_region[region_id];
+                        regions[region_id] = src.needs_merge ? closing_ex(src.expolygons, float(scale_(10 * EPSILON))) : std::move(src.expolygons);
+                        src.needs_merge = false;
+                    }
+                    relievo_absorb_slivers(regions, width);
+                    for (size_t region_id = 0; region_id < by_region.size(); ++ region_id)
+                        by_region[region_id].expolygons = std::move(regions[region_id]);
+                }
                 // Re-create Surfaces of LayerRegions.
                 for (size_t region_id = 0; region_id < layer->region_count(); ++ region_id) {
                     ByRegion &src = by_region[region_id];
