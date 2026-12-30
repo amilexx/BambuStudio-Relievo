@@ -87,9 +87,9 @@ which has neither reviewed nor endorsed them.
 11. **"Global monotonic line" surface pattern** (December 2026), backported as is from Bambu Studio `v02.08.04` (commit
    `fa1955438`). Same lines as *Monotonic line*, but the top surface is filled column by column, left to right, instead of
    region by region: fewer turnback marks. Selected in *Top surface pattern*; *Monotonic line* stays the default.
-
-Portable binary (Releases): unzip and run `bambu-studio.exe` / `bambu-studio-console.exe`. `resources` is a full copy; the
-Visual C++ 2015-2022 x64 runtime is bundled (Microsoft redistributable DLLs); Windows 10 also needs the WebView2 runtime.
 12. **Long infill travels retract** (December 2026), **off by default**. *Reduce infill retraction* = Auto skips every retraction
    inside the infill; over large cells nothing wipes the nozzle and it draws hairs. With the env var `RELIEVO_INFILL_TRAVEL_MM`
    (mm), travels longer than that retract even inside the infill.
+
+Portable binary (Releases): unzip and run `bambu-studio.exe` / `bambu-studio-console.exe`. `resources` is a full copy; the
+Visual C++ 2015-2022 x64 runtime is bundled (Microsoft redistributable DLLs); Windows 10 also needs the WebView2 runtime.
