@@ -954,9 +954,14 @@ static void relievo_overlap_colors(std::vector<ExPolygons> &regions, const doubl
         return;
     // Hair-thin cracks between two regions are closed, the outer contour of the layer does not move.
     all = closing_ex(all, scaled<float>(0.005));
+    // Nothing is added next to the outer contour: a bulge there would keep two assembled parts apart.
+    const ExPolygons inside = offset_ex(all, - scaled<float>(0.5));
     for (ExPolygons &region : regions)
-        if (! region.empty())
-            region = intersection_ex(offset_ex(region, scaled<float>(0.5 * overlap)), all);
+        if (! region.empty()) {
+            ExPolygons grown = intersection_ex(offset_ex(region, scaled<float>(0.5 * overlap)), inside);
+            append(grown, std::move(region));
+            region = union_ex(grown);
+        }
 }
 
 template<typename ThrowOnCancel>
