@@ -748,6 +748,8 @@ void Layer::make_fills(FillAdaptive::Octree* adaptive_fill_octree, FillAdaptive:
 			f->relievo_core      = &this->relievo_core;
 			f->relievo_core_keep = keep;
 			f->relievo_core_link = link;
+			f->relievo_core_slope = relievo_core_slope();
+			f->relievo_layer      = this;
 		}
 		LayerRegion* layerm = this->m_regions[surface_fill.region_id];
 		for (ExPolygon& expoly : surface_fill.expolygons) {

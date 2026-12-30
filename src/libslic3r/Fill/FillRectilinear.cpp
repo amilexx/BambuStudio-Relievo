@@ -17,6 +17,7 @@
 #include "../Surface.hpp"
 #include "../ShortestPath.hpp"
 #include "../VariableWidth.hpp"
+#include "../Layer.hpp"
 
 #include "FillRectilinear.hpp"
 
@@ -3071,6 +3072,69 @@ static void relievo_segment_hors_coeur(const Point &a, const Point &b, const ExP
     }
 }
 
+// Relievo : le segment [a, b] est-il tout entier dans le coeur de la couche ?
+static bool relievo_segment_dans_coeur(const Point &a, const Point &b, const Layer &l)
+{
+    if (l.relievo_core.empty() || ! l.relievo_core_bbox.contains(a) || ! l.relievo_core_bbox.contains(b))
+        return false;
+    bool dedans = false;
+    for (const ExPolygon &ex : l.relievo_core)
+        if (ex.contains(a)) { dedans = true; break; }
+    if (! dedans)
+        return false;
+    const BoundingBox bb(Points{ a, b });
+    const Line s(a, b);
+    Point p;
+    for (const Line &e : l.relievo_core_edges)
+        if (std::max(e.a.x(), e.b.x()) >= bb.min.x() && std::min(e.a.x(), e.b.x()) <= bb.max.x() &&
+            std::max(e.a.y(), e.b.y()) >= bb.min.y() && std::min(e.a.y(), e.b.y()) <= bb.max.y() && s.intersection(e, &p))
+            return false;
+    return true;
+}
+
+// Relievo : ligne non gardee [a, b], sans bout en l'air. `va` et `vb` : coordonnees de a et b le long de la ligne ; une ligne
+// GARDEE la croise a ref + k * grand. Entre deux lignes gardees, le troncon est laisse vide s'il est tout entier dans le coeur ;
+// pres du dessus du coeur il repousse en deux consoles, une par ligne gardee, plus longues de `pente` mm par mm de hauteur,
+// jusqu'a ce qu'il ne reste qu'un pont de `pont` a franchir.
+static void relievo_ligne_en_consoles(const Point &a, const Point &b, double va, double vb, double ref, double grand, double pont,
+                                      double pente, double min_len, const Layer &couche, Polylines &out)
+{
+    const double sens = vb >= va ? 1. : -1., L = std::abs(vb - va);
+    const Vec2d  A = a.cast<double>(), D = b.cast<double>() - A;
+    auto point = [&](double s) { return Point((A + D * (s / L)).cast<coord_t>()); };
+    if (L < grand) {
+        out.emplace_back(a, b);
+        return;
+    }
+    // Premiere ligne gardee rencontree, en distance depuis a.
+    double s0 = sens > 0. ? std::ceil((va - ref) / grand) * grand + ref - va : va - (std::floor((va - ref) / grand) * grand + ref);
+    const double console_max = 0.5 * (grand - pont);
+    double debut = 0.;                                      // debut du morceau en cours
+    for (; s0 + grand <= L; s0 += grand) {
+        const Point p = point(s0), q = point(s0 + grand);
+        if (! relievo_segment_dans_coeur(p, q, couche))
+            continue;
+        double bras = 0.;
+        for (const Layer *l = &couche; ; l = l->upper_layer) {
+            const double dz = l == nullptr ? 0. : scale_(l->slice_z - couche.slice_z);
+            const double reste = console_max - dz * pente;
+            if (reste <= 0.)
+                break;
+            if (l == nullptr || (l != &couche && ! relievo_segment_dans_coeur(p, q, *l))) {
+                bras = reste;
+                break;
+            }
+        }
+        if (bras < min_len)
+            bras = 0.;
+        if (s0 + bras - debut >= min_len)
+            out.emplace_back(point(debut), point(s0 + bras));
+        debut = s0 + grand - bras;
+    }
+    if (L - debut >= min_len)
+        out.emplace_back(point(debut), b);
+}
+
 bool FillRectilinear::fill_surface_by_multilines(const Surface *surface, FillParams params, const std::initializer_list<SweepParams> &sweep_params, Polylines &polylines_out)
 {
     assert(sweep_params.size() >= 1);
@@ -3092,6 +3156,8 @@ bool FillRectilinear::fill_surface_by_multilines(const Surface *surface, FillPar
     const bool coeur_actif = this->relievo_core != nullptr && this->relievo_core_keep > 1 && n_multilines == 1 &&
                              ! this->relievo_core->empty();
     std::vector<long long> rangs;
+    std::vector<size_t>    fins;      // Relievo : nombre de lignes apres chaque balayage
+    std::vector<double>    angles;
     for (const SweepParams &sweep : sweep_params) {
         // Rotate polygons so that we can work with vertical lines here
         float angle = rotate_vector.first + sweep.angle_base;
@@ -3106,6 +3172,8 @@ bool FillRectilinear::fill_surface_by_multilines(const Surface *surface, FillPar
                             line_width + coord_t(SCALED_EPSILON), line_spacing, pattern_shift, fill_lines,
                             coeur_actif ? &rangs : nullptr);
         }
+        fins.push_back(fill_lines.size());
+        angles.push_back(angle);
     }
 
     Polygons bord_liaison = poly_with_offset_base.polygons_outer;
@@ -3117,10 +3185,27 @@ bool FillRectilinear::fill_surface_by_multilines(const Surface *surface, FillPar
         const BoundingBox bbc = get_extents(*this->relievo_core);
         Polylines    sortie;
         sortie.reserve(fill_lines.size() * 2);
+        // Grille : une ligne d'un balayage est croisee par celles de l'autre, aux abscisses ref[autre] + rang * line_spacing.
+        const bool consoles = this->relievo_core_slope > 0. && this->relievo_layer != nullptr && fins.size() == 2 &&
+                              fins[0] > 0 && fins[1] > fins[0];
+        auto abscisse = [&angles](const Point &p, size_t balayage) {
+            return std::cos(angles[balayage]) * double(p.x()) + std::sin(angles[balayage]) * double(p.y());
+        };
+        double ref[2] = { 0., 0. };
+        if (consoles)
+            for (size_t k = 0; k < 2; ++ k) {
+                const size_t i = k == 0 ? 0 : fins[0];
+                ref[k] = abscisse(fill_lines[i].first_point(), k) - double(rangs[i]) * double(line_spacing);
+            }
         for (size_t i = 0; i < fill_lines.size(); ++ i) {
             if (((rangs[i] % keep) + keep) % keep == 0)
                 sortie.emplace_back(std::move(fill_lines[i]));
-            else
+            else if (consoles) {
+                const size_t autre = i < fins[0] ? 1 : 0;
+                const Point  a = fill_lines[i].first_point(), b = fill_lines[i].last_point();
+                relievo_ligne_en_consoles(a, b, abscisse(a, autre), abscisse(b, autre), ref[autre], double(keep) * double(line_spacing),
+                                          double(line_spacing), this->relievo_core_slope, double(line_width), *this->relievo_layer, sortie);
+            } else
                 relievo_segment_hors_coeur(fill_lines[i].first_point(), fill_lines[i].last_point(), *this->relievo_core,
                                            aretes, bbc, 2. * double(line_width), sortie);
         }

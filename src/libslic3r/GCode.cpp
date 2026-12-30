@@ -7425,6 +7425,14 @@ bool GCode::needs_retraction(const Polyline &travel, ExtrusionRole role, LiftTyp
             should_reduce = (metal_stickiness == int(fmsLow) || metal_stickiness == int(fmsNone));
         }
         // rirDisabled: should_reduce remains false
+        // Relievo : au-dessus du coeur leger, rien n'essuie la buse en route ; sans retractation elle y tire des fils.
+        if (should_reduce && m_layer != nullptr && ! m_layer->relievo_core.empty() && relievo_core_slope() > 0. &&
+            m_layer->relievo_core_bbox.overlap(get_extents(travel)) && ! intersection_pl(Polylines{ travel }, m_layer->relievo_core).empty())
+            should_reduce = false;
+        // RELIEVO_INFILL_TRAVEL_MM : au-dela de cette longueur, retractation meme dans le remplissage (absent ou 0 = comportement d'origine).
+        static const double trajet_max = [] { const char *v = std::getenv("RELIEVO_INFILL_TRAVEL_MM"); return (v && *v) ? std::atof(v) : 0.; }();
+        if (trajet_max > 0. && travel.length() > scale_(trajet_max))
+            should_reduce = false;
         if (should_reduce && !is_perimeter(role) && m_layer != nullptr && m_config.sparse_infill_density.value > 0 &&
             m_retract_when_crossing_perimeters.travel_inside_internal_regions_no_wall_crossing(*m_layer, travel))
             // Skip retraction if travel is contained in an internal slice *and*

@@ -23,6 +23,7 @@
 namespace Slic3r {
 
 class Surface;
+class Layer;
 enum InfillPattern : int;
 
 namespace FillAdaptive {
@@ -138,6 +139,10 @@ public:
     const ExPolygons *relievo_core      = nullptr;
     int               relievo_core_keep = 0;
     bool              relievo_core_link = false;   // relier les bouts coupes le long du bord du coeur
+    // Pente de fermeture (mm par mm de hauteur) : une ligne ne s'arrete que sur une ligne gardee, et revient au-dessus du
+    // coeur en consoles qui avancent d'autant a chaque couche. 0 = lignes coupees net au bord du coeur (jusqu'au 30/12/2026).
+    double            relievo_core_slope = 0.;
+    const Layer      *relievo_layer      = nullptr;
 
 public:
     virtual ~Fill() {}

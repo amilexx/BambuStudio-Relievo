@@ -768,10 +768,19 @@ void PrintObject::prepare_infill()
 // l'objet (moins de M du fond ou du sommet) n'a pas de coeur. Intersections sur la fenetre par table creuse (sparse
 // table) : O(n log n) intersections au lieu de O(n · fenetre).
 // Regle SANS RECOMPILER : RELIEVO_CORE_MARGIN_MM (0 ou absent = desactive, comportement d'origine).
+double relievo_core_slope()
+{
+    static const double pente = [] { const char *v = std::getenv("RELIEVO_CORE_SLOPE"); return (v && *v) ? std::max(0., std::atof(v)) : 1.; }();
+    return pente;
+}
+
 static void relievo_compute_cores(LayerPtrs &layers)
 {
-    for (Layer *l : layers)
+    for (Layer *l : layers) {
         l->relievo_core.clear();
+        l->relievo_core_edges.clear();
+        l->relievo_core_bbox.reset();
+    }
     const char *v = std::getenv("RELIEVO_CORE_MARGIN_MM");
     const double M = (v && *v) ? std::atof(v) : 0.;
     if (M <= 0. || layers.empty())
@@ -809,8 +818,11 @@ static void relievo_compute_cores(LayerPtrs &layers)
         if (g.empty() || d.empty())
             return;
         layers[i]->relievo_core = intersection_ex(g, d);
-        if (! layers[i]->relievo_core.empty())
+        if (! layers[i]->relievo_core.empty()) {
+            layers[i]->relievo_core_edges = to_lines(layers[i]->relievo_core);
+            layers[i]->relievo_core_bbox  = get_extents(layers[i]->relievo_core);
             ++ avec_coeur;
+        }
     });
     BOOST_LOG_TRIVIAL(warning) << "Relievo coeur leger : marge " << M << " mm, " << avec_coeur.load() << " couches sur " << n
                                << " avec un coeur";

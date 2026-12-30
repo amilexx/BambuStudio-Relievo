@@ -130,6 +130,9 @@ private:
     const PrintRegion *m_region;
 };
 
+// Relievo : pente de fermeture du coeur leger (RELIEVO_CORE_SLOPE, 1 par defaut ; 0 = ancien decoupage net).
+double relievo_core_slope();
+
 class Layer
 {
 public:
@@ -166,6 +169,8 @@ public:
     // Relievo : zone de la couche a plus de RELIEVO_CORE_MARGIN_MM de toute surface de l'objet (dessus, dessous, flancs,
     // cavites), calculee par PrintObject::infill() ; vide si desactive. Voir FillRectilinear (coeur leger).
     ExPolygons              relievo_core;
+    Lines                   relievo_core_edges;   // aretes et boite de relievo_core, calculees avec lui
+    BoundingBox             relievo_core_bbox;
 
     // BBS
     ExPolygons              loverhangs;

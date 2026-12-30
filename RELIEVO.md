@@ -67,6 +67,9 @@ which has neither reviewed nor endorsed them.
    its density within that distance of any surface (top, bottom, sides, cavities); deeper inside, only one grid line out of
    `RELIEVO_CORE_KEEP` (default 3) is printed. Kept lines cross the core uncut. `RELIEVO_CORE_LINK=1` also joins the cut ends
    along the core boundary. GitHub Actions build: `.github/workflows/relievo_win.yml`.
+   Since December 2026 no line stops in mid-air: a dropped line only ends on a kept line, and it grows back above the core in
+   steps of `RELIEVO_CORE_SLOPE` mm per mm of height (default 1; `0` = previous clean cut at the core boundary) until a single
+   line spacing is left to bridge. Travels crossing the core always retract, whatever *Reduce infill retraction* says.
 8. **Flush into infill without a prime tower** (November 2026), **off by default**. Upstream honours *Flush into objects'
    infill* only while planning the prime tower; with the tower disabled the whole purge goes to the chute. With the env var
    `RELIEVO_FLUSH_INFILL_NO_TOWER=1` and `flush_into_infill` on the object, each filament change marks internal infill of the
@@ -87,3 +90,6 @@ which has neither reviewed nor endorsed them.
 
 Portable binary (Releases): unzip and run `bambu-studio.exe` / `bambu-studio-console.exe`. `resources` is a full copy; the
 Visual C++ 2015-2022 x64 runtime is bundled (Microsoft redistributable DLLs); Windows 10 also needs the WebView2 runtime.
+12. **Long infill travels retract** (December 2026), **off by default**. *Reduce infill retraction* = Auto skips every retraction
+   inside the infill; over large cells nothing wipes the nozzle and it draws hairs. With the env var `RELIEVO_INFILL_TRAVEL_MM`
+   (mm), travels longer than that retract even inside the infill.
