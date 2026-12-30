@@ -933,6 +933,32 @@ static void relievo_absorb_slivers(std::vector<ExPolygons> &regions, const doubl
     }
 }
 
+// Relievo: two colors printed side by side only touch along their rounded edges, while two lines of the same color overlap.
+// It leaves a groove along every color boundary. RELIEVO_MM_OVERLAP_MM = overlap between neighboring colors (0 / unset: off).
+static double relievo_color_overlap()
+{
+    static const double w = []() { const char *s = std::getenv("RELIEVO_MM_OVERLAP_MM"); return s == nullptr ? 0. : std::clamp(std::atof(s), 0., 0.2); }();
+    return w;
+}
+
+static void relievo_overlap_colors(std::vector<ExPolygons> &regions, const double overlap)
+{
+    size_t     used = 0;
+    ExPolygons all;
+    for (const ExPolygons &region : regions)
+        if (! region.empty()) {
+            ++ used;
+            append(all, region);
+        }
+    if (used < 2)
+        return;
+    // Hair-thin cracks between two regions are closed, the outer contour of the layer does not move.
+    all = closing_ex(all, scaled<float>(0.005));
+    for (ExPolygons &region : regions)
+        if (! region.empty())
+            region = intersection_ex(offset_ex(region, scaled<float>(0.5 * overlap)), all);
+}
+
 template<typename ThrowOnCancel>
 static inline void apply_mm_segmentation(PrintObject &print_object, ThrowOnCancel throw_on_cancel)
 {
@@ -1049,14 +1075,18 @@ static inline void apply_mm_segmentation(PrintObject &print_object, ThrowOnCance
                         }
                     }
                 // Relievo: slivers of color too narrow to print go to their neighbors.
-                if (const double width = relievo_sliver_width(); width > 0.) {
+                // Then neighboring colors overlap a little, so that no groove is left between them.
+                if (const double width = relievo_sliver_width(), overlap = relievo_color_overlap(); width > 0. || overlap > 0.) {
                     std::vector<ExPolygons> regions(by_region.size());
                     for (size_t region_id = 0; region_id < by_region.size(); ++ region_id) {
                         ByRegion &src = by_region[region_id];
                         regions[region_id] = src.needs_merge ? closing_ex(src.expolygons, float(scale_(10 * EPSILON))) : std::move(src.expolygons);
                         src.needs_merge = false;
                     }
-                    relievo_absorb_slivers(regions, width);
+                    if (width > 0.)
+                        relievo_absorb_slivers(regions, width);
+                    if (overlap > 0.)
+                        relievo_overlap_colors(regions, overlap);
                     for (size_t region_id = 0; region_id < by_region.size(); ++ region_id)
                         by_region[region_id].expolygons = std::move(regions[region_id]);
                 }
