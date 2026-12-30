@@ -964,6 +964,40 @@ static void relievo_overlap_colors(std::vector<ExPolygons> &regions, const doubl
         }
 }
 
+// Relievo: the walls of two neighboring colors end at the same place on every layer, so the pinholes left between them stack up
+// into deep pits. RELIEVO_MM_STAGGER_MM moves each color boundary by that much, one way on even layers and the other way on odd
+// ones, like bricks: a pinhole is closed by the layer below (0 / unset: off).
+static double relievo_color_stagger()
+{
+    static const double w = []() { const char *s = std::getenv("RELIEVO_MM_STAGGER_MM"); return s == nullptr ? 0. : std::clamp(std::atof(s), 0., 0.2); }();
+    return w;
+}
+
+static void relievo_stagger_colors(std::vector<ExPolygons> &regions, const double shift, const bool odd)
+{
+    std::vector<size_t> order;
+    ExPolygons          all;
+    for (size_t i = 0; i < regions.size(); ++ i)
+        if (! regions[i].empty()) {
+            order.emplace_back(i);
+            append(all, regions[i]);
+        }
+    if (order.size() < 2)
+        return;
+    if (odd)
+        std::reverse(order.begin(), order.end());
+    // The outer contour of the layer does not move.
+    const ExPolygons inside = offset_ex(closing_ex(all, scaled<float>(0.005)), - scaled<float>(0.5));
+    ExPolygons       taken;
+    for (const size_t i : order) {
+        ExPolygons grown = intersection_ex(offset_ex(regions[i], scaled<float>(shift)), inside);
+        append(grown, std::move(regions[i]));
+        regions[i] = taken.empty() ? union_ex(grown) : diff_ex(union_ex(grown), taken);
+        append(taken, regions[i]);
+        taken = union_ex(taken);
+    }
+}
+
 template<typename ThrowOnCancel>
 static inline void apply_mm_segmentation(PrintObject &print_object, ThrowOnCancel throw_on_cancel)
 {
@@ -1081,7 +1115,7 @@ static inline void apply_mm_segmentation(PrintObject &print_object, ThrowOnCance
                     }
                 // Relievo: slivers of color too narrow to print go to their neighbors.
                 // Then neighboring colors overlap a little, so that no groove is left between them.
-                if (const double width = relievo_sliver_width(), overlap = relievo_color_overlap(); width > 0. || overlap > 0.) {
+                if (const double width = relievo_sliver_width(), overlap = relievo_color_overlap(), stagger = relievo_color_stagger(); width > 0. || overlap > 0. || stagger > 0.) {
                     std::vector<ExPolygons> regions(by_region.size());
                     for (size_t region_id = 0; region_id < by_region.size(); ++ region_id) {
                         ByRegion &src = by_region[region_id];
@@ -1090,6 +1124,8 @@ static inline void apply_mm_segmentation(PrintObject &print_object, ThrowOnCance
                     }
                     if (width > 0.)
                         relievo_absorb_slivers(regions, width);
+                    if (stagger > 0.)
+                        relievo_stagger_colors(regions, stagger, layer_id % 2 == 1);
                     if (overlap > 0.)
                         relievo_overlap_colors(regions, overlap);
                     for (size_t region_id = 0; region_id < by_region.size(); ++ region_id)
