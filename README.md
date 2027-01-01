@@ -26,6 +26,8 @@
 | Purge dans le remplissage / flush into infill | Sans tour de purge, éteint par défaut. *Without a prime tower, off by default.* |
 | Segmentation multicolore / multi-material segmentation | Ne cale plus et ne colorie plus d'îlots au hasard. *No longer stalls nor colours islands at random.* |
 | Global monotonic line | Motif de dessus de Bambu Studio 2.8.4, repris : moins de marques de demi-tour. *Top surface pattern backported from Bambu Studio 2.8.4: fewer turnback marks.* |
+| Remplissage sans fils / no stringing in infill | Aucune ligne ne s'arrête en l'air ; longs trajets rétractés (éteint par défaut). *No line stops in mid-air; long travels retract (off by default).* |
+| Limites entre couleurs / colour boundaries | Sans lamelles vides, sillons ni trous empilés, éteint par défaut. *No empty slivers, grooves or stacked pinholes, off by default.* |
 
 Toutes les modifications, un commit chacune, par-dessus le tag officiel.
 *All changes, one commit each, on top of the official tag:*
